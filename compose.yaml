@@ -22,6 +22,7 @@ services:
       test: ["CMD", "pg_isready", "-U", "dora"]
       interval: 2s
       retries: 15
+      start_period: 120s # creating a new database can be slow on a busy disk
 
   grafana:
     image: grafana/grafana:13.4.0
