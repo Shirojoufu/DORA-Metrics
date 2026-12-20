@@ -174,7 +174,7 @@
       "id": 3,
       "type": "stat",
       "title": "Change failure rate",
-      "description": "Share of finished deployments that failed.",
+      "description": "Share of finished deployments that failed or caused an incident.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "dora-postgres"
@@ -195,7 +195,7 @@
           "rawQuery": true,
           "format": "table",
           "editorMode": "code",
-          "rawSql": "select avg((state <> 'success')::int) as \"Change failure rate\" from deployments where repo = '$repo' and environment = '$environment' and $__timeFilter(finished_at)"
+          "rawSql": "select avg((state <> 'success' or caused_incident)::int) as \"Change failure rate\" from deployments where repo = '$repo' and environment = '$environment' and $__timeFilter(finished_at)"
         }
       ],
       "fieldConfig": {
@@ -241,7 +241,7 @@
       "id": 4,
       "type": "stat",
       "title": "Recovery time",
-      "description": "Median time from a failed deployment to the next successful one.",
+      "description": "Median time from a failed deployment to the next successful one, or from an incident being opened to it being closed.",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "dora-postgres"
@@ -262,7 +262,7 @@
           "rawQuery": true,
           "format": "table",
           "editorMode": "code",
-          "rawSql": "select percentile_cont(0.5) within group (order by recovery_hours) * 3600 as \"Median recovery time\" from recoveries where repo = '$repo' and environment = '$environment' and $__timeFilter(recovered_at)"
+          "rawSql": "select percentile_cont(0.5) within group (order by recovery_hours) * 3600 as \"Median recovery time\" from ( select repo, environment, recovered_at, recovery_hours from recoveries union all select repo, environment, closed_at, recovery_hours from incidents where closed_at is not null ) as recovered where repo = '$repo' and environment = '$environment' and $__timeFilter(recovered_at)"
         }
       ],
       "fieldConfig": {
@@ -320,7 +320,7 @@
           "rawQuery": true,
           "format": "time_series",
           "editorMode": "code",
-          "rawSql": "select greatest(week::timestamptz, $__timeFrom()::timestamptz) as time, deployments as \"Succeeded\", failed as \"Failed\" from weekly_metrics where repo = '$repo' and environment = '$environment' and week::timestamptz + interval '7 days' > $__timeFrom()::timestamptz and week::timestamptz < $__timeTo()::timestamptz order by 1"
+          "rawSql": "select greatest(week::timestamptz, $__timeFrom()::timestamptz) as time, deployments - failed_from_incidents as \"Succeeded\", failed as \"Failed\" from weekly_metrics where repo = '$repo' and environment = '$environment' and week::timestamptz + interval '7 days' > $__timeFrom()::timestamptz and week::timestamptz < $__timeTo()::timestamptz order by 1"
         }
       ],
       "fieldConfig": {

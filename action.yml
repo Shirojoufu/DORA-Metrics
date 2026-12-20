@@ -15,6 +15,12 @@ inputs:
   days:
     description: How far back to look
     default: "90"
+  incident-label:
+    description: >-
+      Count issues with this label as failures of the deployment they followed,
+      in change failure rate and recovery time. Off by default. The token also
+      needs issues read permission.
+    default: ""
   token:
     description: >-
       Token for the GitHub API. The default job token works for the current
@@ -35,7 +41,9 @@ runs:
         REPO: ${{ inputs.repo }}
         ENVIRONMENT: ${{ inputs.environment }}
         DAYS: ${{ inputs.days }}
+        INCIDENT_LABEL: ${{ inputs.incident-label }}
       run: |
         uv run --project "$GITHUB_ACTION_PATH" --locked --no-dev \
           dora "$REPO" --environment "$ENVIRONMENT" --days "$DAYS" \
+          --incident-label "$INCIDENT_LABEL" \
           --format markdown --no-save | tee -a "$GITHUB_STEP_SUMMARY"

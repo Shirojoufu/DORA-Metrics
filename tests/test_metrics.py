@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 from dora_metrics.metrics import (
+    caused_incidents,
     change_failure_rate,
     lead_times,
     recoveries,
@@ -8,7 +9,7 @@ from dora_metrics.metrics import (
     week_start,
     weekly,
 )
-from dora_metrics.models import Deployment, PullRequest
+from dora_metrics.models import Deployment, Incident, PullRequest
 
 
 def at(day: int, hour: int = 0) -> datetime:
@@ -106,3 +107,59 @@ def test_weekly_counts_a_change_in_the_week_it_shipped():
     assert second.median_lead_time == at(27, 9) - at(22)
     # recovered in week 2, from a failure in week 1
     assert second.median_recovery_time == at(27, 9) - at(23, 9)
+
+
+def incident(number: int, opened: datetime, closed: datetime | None = None) -> Incident:
+    return Incident(number, opened, closed)
+
+
+def test_incident_is_blamed_on_the_last_successful_deploy_before_it():
+    deploys = [
+        deploy(1, at(20, 9)),
+        deploy(2, at(20, 12)),
+        deploy(3, at(20, 13), "failure"),  # never went live, so it can't be to blame
+        deploy(4, at(20, 18)),
+    ]
+
+    [caused] = caused_incidents(deploys, [incident(50, at(20, 15))])
+
+    assert caused.deployment.id == 2
+
+
+def test_incident_before_any_successful_deploy_is_ignored():
+    deploys = [deploy(1, at(20, 9), "failure"), deploy(2, at(21, 9))]
+    early = [incident(50, at(20, 10), at(20, 11))]
+
+    assert caused_incidents(deploys, early) == []
+    assert summarise([], deploys, early) == summarise([], deploys)
+
+
+def test_incidents_count_as_failures_once_per_deploy():
+    deploys = [
+        deploy(1, at(20)),
+        deploy(2, at(21), "failure"),
+        deploy(3, at(22)),
+        deploy(4, at(23)),
+    ]
+    # two incidents from deploy 3
+    s = summarise([], deploys, [incident(50, at(22, 1)), incident(51, at(22, 2))])
+
+    assert (s.deployments, s.failed, s.failed_from_incidents, s.finished) == (3, 2, 1, 4)
+    assert s.change_failure_rate == 0.5
+
+
+def test_incident_recovery_runs_from_opened_to_closed():
+    deploys = [deploy(1, at(20))]
+    incidents = [incident(50, at(21, 9), at(21, 12)), incident(51, at(22))]  # 51 is still open
+
+    assert summarise([], deploys, incidents).median_recovery_time == timedelta(hours=3)
+
+
+def test_weekly_counts_an_incident_recovery_in_the_week_it_was_closed():
+    # deployed and broken in week 1, fixed in week 2, which had no deployments
+    weeks = weekly([], [deploy(1, at(23))], [incident(50, at(24), at(27))])
+
+    first, second = weeks[date(2026, 10, 19)], weeks[date(2026, 10, 26)]
+    assert (first.failed, first.change_failure_rate, first.median_recovery_time) == (1, 1.0, None)
+    assert (second.deployments, second.failed, second.change_failure_rate) == (0, 0, None)
+    assert second.median_recovery_time == timedelta(days=3)

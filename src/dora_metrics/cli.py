@@ -28,16 +28,20 @@ def _rate(r: float | None) -> str:
     return "-" if r is None else f"{r:.0%}"
 
 
+def _failures(s: Summary) -> str:
+    text = f"{s.failed} of {s.finished}"
+    if s.failed_from_incidents:
+        text += f", {s.failed_from_incidents} from incidents"
+    return text
+
+
 def _print_report(repo: str, env: str, days: int, overall: Summary, weeks) -> None:
     per_week = overall.deployments / (days / 7)
     print(f"DORA metrics for {repo} ({env}), last {days} days\n")
     noun = "deploy" if overall.deployments == 1 else "deploys"
     print(f"  Deployment frequency   {overall.deployments} {noun} ({per_week:.1f}/week)")
     print(f"  Lead time for changes  {_duration(overall.median_lead_time)} (median)")
-    print(
-        f"  Change failure rate    {_rate(overall.change_failure_rate)} "
-        f"({overall.failed} of {overall.deployments + overall.failed})"
-    )
+    print(f"  Change failure rate    {_rate(overall.change_failure_rate)} ({_failures(overall)})")
     print(f"  Recovery time          {_duration(overall.median_recovery_time)} (median)")
     if weeks:
         print(
@@ -59,10 +63,7 @@ def _print_markdown(repo: str, env: str, days: int, overall: Summary, weeks) -> 
     print("| Metric | Value |\n|---|---|")
     print(f"| Deployment frequency | {overall.deployments} {noun} ({per_week:.1f}/week) |")
     print(f"| Lead time for changes | {_duration(overall.median_lead_time)} (median) |")
-    print(
-        f"| Change failure rate | {_rate(overall.change_failure_rate)} "
-        f"({overall.failed} of {overall.deployments + overall.failed}) |"
-    )
+    print(f"| Change failure rate | {_rate(overall.change_failure_rate)} ({_failures(overall)}) |")
     print(f"| Recovery time | {_duration(overall.median_recovery_time)} (median) |")
     if weeks:
         print("\n<details><summary>By week</summary>\n")
@@ -90,6 +91,12 @@ def main(argv: list[str] | None = None) -> int:
         "--environment", default="production", help="deployment environment (default: production)"
     )
     parser.add_argument("--days", type=int, default=90, help="how far back to look (default: 90)")
+    parser.add_argument(
+        "--incident-label",
+        metavar="LABEL",
+        help="also count issues with this label as failures of the deployment they followed "
+        "(default: off)",
+    )
     parser.add_argument(
         "--db",
         help="Postgres URL to save results for Grafana "
@@ -124,6 +131,9 @@ def main(argv: list[str] | None = None) -> int:
             branch = gh.default_branch(args.repo)
             deployments = gh.deployments(args.repo, args.environment, since)
             prs = gh.merged_pull_requests(args.repo, branch, since)
+            incidents = (
+                gh.incidents(args.repo, args.incident_label, since) if args.incident_label else []
+            )
     except RepoNotFound:
         print(
             f"Repository {args.repo} not found (or it's private and your token can't see it).",
@@ -132,13 +142,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except httpx.HTTPStatusError as e:
         print(f"GitHub API error: {e.response.status_code} {e.request.url}", file=sys.stderr)
-        if e.response.status_code in (403, 429):
+        if e.response.status_code == 403 and e.request.url.path.endswith("/issues"):
+            print("--incident-label needs a token that can read issues.", file=sys.stderr)
+        elif e.response.status_code in (403, 429):
             print("You've probably hit the rate limit; set GITHUB_TOKEN.", file=sys.stderr)
         return 1
 
-    weeks = weekly(prs, deployments)
+    weeks = weekly(prs, deployments, incidents)
     report = _print_markdown if args.format == "markdown" else _print_report
-    report(args.repo, args.environment, args.days, summarise(prs, deployments), weeks)
+    report(args.repo, args.environment, args.days, summarise(prs, deployments, incidents), weeks)
     if not deployments:
         sys.stdout.flush()  # keep the hint below the report
         print(
@@ -154,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     from .store import save
 
     try:
-        save(db, args.repo, args.environment, prs, deployments, weeks)
+        save(db, args.repo, args.environment, prs, deployments, weeks, incidents)
     except psycopg.OperationalError as e:
         sys.stdout.flush()
         if db_chosen:

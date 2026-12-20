@@ -8,12 +8,13 @@ import pytest
 from dora_metrics import cli, store
 from dora_metrics.cli import LOCAL_DATABASE_URL, main
 from dora_metrics.github import RepoNotFound
-from dora_metrics.models import Deployment
+from dora_metrics.models import Deployment, Incident
 
 
 class FakeGitHub:
     missing = False
     deploys: list[Deployment] = []
+    labels: list[str] = []
 
     def __init__(self, token):
         pass
@@ -35,6 +36,11 @@ class FakeGitHub:
     def merged_pull_requests(self, repo, base, since):
         return []
 
+    def incidents(self, repo, label, since):
+        self.labels.append(label)
+        opened = datetime.now(UTC) - timedelta(hours=5)
+        return [Incident(7, opened, opened + timedelta(hours=2))]
+
 
 class FakeSave:
     def __init__(self):
@@ -51,6 +57,7 @@ class FakeSave:
 def save(monkeypatch):
     fake = FakeSave()
     monkeypatch.setattr(cli, "GitHub", FakeGitHub)
+    monkeypatch.setattr(FakeGitHub, "labels", [])
     monkeypatch.setattr(cli, "find_token", lambda: "t")
     monkeypatch.setattr(store, "save", fake)
     monkeypatch.delenv("DORA_DATABASE_URL", raising=False)
@@ -129,3 +136,23 @@ def test_markdown_report_has_tables_and_nothing_else_on_stdout(save, monkeypatch
     assert "| Deployment frequency | 1 deploy (0.1/week) |" in out
     assert "| Week of | Deploys | Failed |" in out
     assert "Saved to" not in out and "Saved to" in err
+
+
+@pytest.mark.parametrize("label", [[], ["--incident-label", ""]])  # the action passes an empty one
+def test_incidents_are_off_by_default(save, label):
+    assert main(["acme/shop", *label]) == 0
+    assert FakeGitHub.labels == []
+
+
+def test_incident_label_counts_labelled_issues(save, monkeypatch, capsys):
+    finished = datetime.now(UTC) - timedelta(days=1)
+    deploy = Deployment(1, "abc", "production", finished, "success", finished)
+    monkeypatch.setattr(FakeGitHub, "deploys", [deploy])
+
+    assert main(["acme/shop", "--incident-label", "incident"]) == 0
+
+    out = capsys.readouterr().out
+    assert FakeGitHub.labels == ["incident"]
+    assert "1 deploy (" in out
+    assert "100% (1 of 1, 1 from incidents)" in out
+    assert "Recovery time          2.0h (median)" in out

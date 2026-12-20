@@ -142,3 +142,27 @@ def test_missing_repo_raises_repo_not_found():
 
     with pytest.raises(RepoNotFound):
         gh.default_branch(REPO)
+
+
+def test_incidents_skip_pull_requests_and_issues_opened_before_the_window():
+    def issue(number, created, closed=None, **extra):
+        return {"number": number, "created_at": created, "closed_at": closed, **extra}
+
+    gh = fake_api(
+        {
+            f"/repos/{REPO}/issues": httpx.Response(
+                200,
+                json=[
+                    issue(9, "2026-10-07T10:00:00Z"),
+                    issue(8, "2026-10-06T10:00:00Z", pull_request={"url": "..."}),
+                    issue(7, "2026-10-05T10:00:00Z", "2026-10-05T12:00:00Z"),
+                    issue(3, "2026-09-01T10:00:00Z", "2026-10-02T10:00:00Z"),
+                ],
+            )
+        }
+    )
+
+    open_, closed = gh.incidents(REPO, "incident", SINCE)
+
+    assert (open_.number, open_.closed_at) == (9, None)
+    assert (closed.number, closed.closed_at) == (7, datetime(2026, 10, 5, 12, tzinfo=UTC))

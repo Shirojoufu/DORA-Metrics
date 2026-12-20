@@ -12,6 +12,9 @@
 | **Change failure rate** | Deployments that ended in `failure` or `error`, divided by all finished deployments |
 | **Recovery time** | From a failed deployment to the next successful one in the same environment. A run of consecutive failures counts once, from the first failure ("failed deployment recovery time" in DORA's 2023 definitions). |
 
+With [`--incident-label`](#incidents), issues labelled as incidents count towards
+the last two as well.
+
 All four come from the GitHub [Deployments API](https://docs.github.com/en/rest/deployments/deployments)
 plus merged pull requests. The definitions live in one place,
 [src/dora_metrics/metrics.py](src/dora_metrics/metrics.py), as pure functions
@@ -78,6 +81,7 @@ saved.
 | `owner/name` | required | The repo (`--repo owner/name` also works) |
 | `--environment` | `production` | Deployment environment to measure |
 | `--days` | `90` | How far back to look |
+| `--incident-label` | off | Also count issues with this label as failures (see [Incidents](#incidents)) |
 | `--db` | `$DORA_DATABASE_URL`, else the compose database | Postgres URL. If you set one, failing to save is an error. |
 | `--no-save` | off | Only print the report |
 | `--format` | `text` | `markdown` prints tables, e.g. for a GitHub job summary |
@@ -85,12 +89,33 @@ saved.
 To set `DORA_DATABASE_URL`: `export DORA_DATABASE_URL=...` in bash, or
 `$env:DORA_DATABASE_URL = "..."` in PowerShell.
 
+### Incidents
+
+A deployment that succeeds but breaks something isn't a failed deployment to
+GitHub. If you open an issue when that happens, give it a label and pass it:
+
+```
+uv run dora owner/name --incident-label incident
+```
+
+Each labelled issue is blamed on the last successful deployment that finished
+before the issue was opened.
+
+- **Change failure rate:** that deployment counts as failed, once, however many
+  incidents it caused. It still counts towards deployment frequency.
+- **Recovery time:** each closed incident adds the time from opening the issue to
+  closing it. Open incidents don't add one yet.
+
+The report shows how many failures came from incidents. The label isn't tied to
+an environment, so in a repo with several, use a label per environment.
+
 ### Authentication
 
 The tool uses `GITHUB_TOKEN` if set, otherwise the GitHub CLI's token if you've
 run `gh auth login`. Without either it falls back to GitHub's anonymous limit of
 60 requests an hour, which is only enough for small repos. Each deployment costs
 one extra request (its statuses) and each merged PR one more (its commits).
+`--incident-label` adds one request per 100 labelled issues.
 
 ## GitHub Action
 
@@ -115,8 +140,10 @@ jobs:
     steps:
       - uses: Shirojoufu/DORA-Metrics@main
         with:
-          environment: production # the default; also repo, days, token
+          environment: production # the default; also repo, days, incident-label, token
 ```
+
+To use `incident-label`, add `issues: read` to the permissions.
 
 It defaults to the repo it runs in, with the job's own token. This repo runs it
 weekly against [Service-Template](https://github.com/Shirojoufu/Service-Template)
@@ -169,9 +196,11 @@ flowchart LR
   shipped by the first successful deployment that finished after its merge.
   This is right for a repo that deploys `main`, but would be wrong for one that
   deploys from release branches or holds changes back.
-- **Change failure rate counts failed deployments, not production incidents.**
-  A deployment that succeeded but broke something isn't counted. Linking
-  incidents (for example, issues with an `incident` label) would close that gap.
+- **Incidents are matched to deployments by time, and only if you label them.**
+  Without `--incident-label`, a deployment that succeeded but broke something
+  isn't counted. With it, the blame goes to the latest deployment before the
+  issue was opened, which is wrong for a fault that went unnoticed for several
+  deployments.
 - **"First commit" uses the commit's author date.** Rebasing keeps the original
   author date, so lead time includes time a branch spent waiting before its PR
   was opened. That's the usual DORA reading ("commit to production"), but it's
