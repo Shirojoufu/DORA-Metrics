@@ -1,24 +1,62 @@
 {
  "available": true,
- "run_index": 13,
- "sha": "4950890c893b96732aaddea58c555a6e2129bbf0",
- "percent": 89.82,
- "statements": 275,
- "covered": 247,
+ "run_index": 15,
+ "sha": "8c710cc7b39f0e10b1f0c1a88c1371b44facbb28",
+ "percent": 93.39,
+ "statements": 348,
+ "covered": 325,
  "threshold": 80.0,
  "baseline": {
-  "run_index": 12,
-  "sha": "d2e1ce373cfecd469030f44e47ae76024f475307",
+  "run_index": 13,
+  "sha": "4950890c893b96732aaddea58c555a6e2129bbf0",
   "percent": 89.82,
-  "delta": 0.0
+  "delta": 3.57
  },
  "below_threshold": [],
  "never_executed": [],
  "diff": {
-  "changed_statements": 0,
-  "covered": 0,
-  "files": {},
-  "percent": null,
-  "unmeasured_files": []
+  "changed_statements": 100,
+  "covered": 97,
+  "files": {
+   "src/dora_metrics/cli.py": {
+    "changed_statements": 33,
+    "covered": 30,
+    "uncovered": [
+     [
+      168,
+      170
+     ]
+    ]
+   },
+   "src/dora_metrics/export.py": {
+    "changed_statements": 13,
+    "covered": 13,
+    "uncovered": []
+   },
+   "src/dora_metrics/github.py": {
+    "changed_statements": 4,
+    "covered": 4,
+    "uncovered": []
+   },
+   "src/dora_metrics/metrics.py": {
+    "changed_statements": 41,
+    "covered": 41,
+    "uncovered": []
+   },
+   "src/dora_metrics/models.py": {
+    "changed_statements": 2,
+    "covered": 2,
+    "uncovered": []
+   },
+   "src/dora_metrics/store.py": {
+    "changed_statements": 7,
+    "covered": 7,
+    "uncovered": []
+   }
+  },
+  "percent": 97.0,
+  "unmeasured_files": [
+   "grafana/build_dashboard.py"
+  ]
  }
 }
