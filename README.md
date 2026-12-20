@@ -84,7 +84,9 @@ saved.
 | `--incident-label` | off | Also count issues with this label as failures (see [Incidents](#incidents)) |
 | `--db` | `$DORA_DATABASE_URL`, else the compose database | Postgres URL. If you set one, failing to save is an error. |
 | `--no-save` | off | Only print the report |
-| `--format` | `text` | `markdown` prints tables, e.g. for a GitHub job summary |
+| `--format` | `text` | `markdown` prints tables, e.g. for a GitHub job summary; `json` prints the [JSON report](#json-report-and-badge) |
+| `--output` | off | Also write the JSON report to this file |
+| `--badge` | off | Also write a shields.io badge to this file |
 
 To set `DORA_DATABASE_URL`: `export DORA_DATABASE_URL=...` in bash, or
 `$env:DORA_DATABASE_URL = "..."` in PowerShell.
@@ -108,6 +110,41 @@ before the issue was opened.
 
 The report shows how many failures came from incidents. The label isn't tied to
 an environment, so in a repo with several, use a label per environment.
+
+### JSON report and badge
+
+`--format json` prints the report as JSON, and `--output report.json` writes it to
+a file alongside whichever format is printed:
+
+```json
+{
+  "schema_version": 1,
+  "generated_at": "2026-10-22T07:00:00Z",
+  "repo": "owner/name",
+  "environment": "production",
+  "days": 90,
+  "deployments_per_week": 3.5,
+  "deployments": 45,
+  "failed": 2,
+  "failed_from_incidents": 1,
+  "change_failure_rate": 0.0435,
+  "median_lead_time_hours": 30.2,
+  "median_recovery_time_hours": 10.1,
+  "weeks": [{ "week": "2026-10-19", "deployments": 4, "...": "..." }]
+}
+```
+
+Each week has the same fields from `deployments` to `median_recovery_time_hours`.
+A metric with nothing to measure is `null`. `schema_version` goes up only if a
+field is renamed, removed or changes meaning.
+
+`--badge badge.json` writes a [shields.io endpoint](https://shields.io/badges/endpoint-badge)
+file showing deploys per week. Publish it somewhere public, such as GitHub Pages,
+then point a badge at it:
+
+```
+https://img.shields.io/endpoint?url=https://owner.github.io/name/badge.json
+```
 
 ### Authentication
 
@@ -140,10 +177,16 @@ jobs:
     steps:
       - uses: Shirojoufu/DORA-Metrics@main
         with:
-          environment: production # the default; also repo, days, incident-label, token
+          environment: production # the default; also repo, days, incident-label, output, badge, token
 ```
 
 To use `incident-label`, add `issues: read` to the permissions.
+
+The `output` and `badge` inputs write the [JSON report and badge](#json-report-and-badge)
+to a path, for a later step to upload or publish. The four headline values are
+also step outputs: `deployments-per-week`, `lead-time-hours`,
+`change-failure-rate` (0 to 1) and `recovery-time-hours`. They are empty when
+there was nothing to measure.
 
 It defaults to the repo it runs in, with the job's own token. This repo runs it
 weekly against [Service-Template](https://github.com/Shirojoufu/Service-Template)

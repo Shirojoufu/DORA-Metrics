@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 
+from . import export
 from .github import GitHub, RepoNotFound, find_token
 from .metrics import Summary, summarise, weekly
 
@@ -77,6 +80,17 @@ def _print_markdown(repo: str, env: str, days: int, overall: Summary, weeks) -> 
         print("\n</details>")
 
 
+def _print_json(repo: str, env: str, days: int, overall: Summary, weeks) -> None:
+    print(json.dumps(export.report(repo, env, days, overall, weeks), indent=2))
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+REPORTS = {"text": _print_report, "markdown": _print_markdown, "json": _print_json}
+
 LOCAL_DATABASE_URL = "postgresql://dora:dora@localhost:5432/dora"  # from compose.yaml
 
 
@@ -105,9 +119,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-save", action="store_true", help="only print the report")
     parser.add_argument(
         "--format",
-        choices=["text", "markdown"],
+        choices=list(REPORTS),
         default="text",
         help="report format; markdown suits a GitHub job summary (default: text)",
+    )
+    parser.add_argument(
+        "--output", type=Path, metavar="PATH", help="also write the JSON report to this file"
+    )
+    parser.add_argument(
+        "--badge",
+        type=Path,
+        metavar="PATH",
+        help="also write a shields.io endpoint badge (deploys per week) to this file",
     )
     args = parser.parse_args(argv)
     args.repo = args.repo or args.repo_option
@@ -149,8 +172,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     weeks = weekly(prs, deployments, incidents)
-    report = _print_markdown if args.format == "markdown" else _print_report
-    report(args.repo, args.environment, args.days, summarise(prs, deployments, incidents), weeks)
+    overall = summarise(prs, deployments, incidents)
+    REPORTS[args.format](args.repo, args.environment, args.days, overall, weeks)
+    if args.output:
+        data = export.report(args.repo, args.environment, args.days, overall, weeks)
+        _write_json(args.output, data)
+    if args.badge:
+        _write_json(args.badge, export.badge(args.days, overall))
     if not deployments:
         sys.stdout.flush()  # keep the hint below the report
         print(
@@ -178,8 +206,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 0
-    # Keep stdout to the report itself when it's Markdown going into a file
-    out = sys.stderr if args.format == "markdown" else sys.stdout
+    # Keep stdout to the report itself when it's going into a file
+    out = sys.stdout if args.format == "text" else sys.stderr
     print(f"\nSaved to {db.split('@')[-1]}", file=out)
     return 0
 

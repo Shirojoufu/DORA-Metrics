@@ -17,10 +17,13 @@ admission webhook).
 - `src/dora_metrics/store.py`: Postgres upserts. Stores per-event rows
   (lead_times, recoveries) so dashboard SQL only aggregates.
 - `src/dora_metrics/cli.py`: `dora owner/name [--environment] [--days] [--db]
-  [--no-save] [--format text|markdown]`. `--db` defaults to
+  [--no-save] [--format text|markdown|json] [--incident-label] [--output]
+  [--badge]`. `--db` defaults to
   `$DORA_DATABASE_URL`, else the compose database; only that built-in default
-  may fail quietly (report still prints, exit 0). With markdown, stdout is only
-  the report.
+  may fail quietly (report still prints, exit 0). With markdown and json, stdout is
+  only the report.
+- `src/dora_metrics/export.py`: the JSON report and shields.io badge. The JSON is
+  a public schema: bump `SCHEMA_VERSION` for anything but an added field.
 - `action.yml`: composite GitHub Action; runs the CLI with `--format markdown
   --no-save` into the job summary. Released as `v1` and `v1.0.1`.
 - `.github/workflows/dora-report.yml`: weekly run of the action against
@@ -61,11 +64,10 @@ GitHub against Service-Template; Prior art section (Four Keys, DevLake,
 Middleware). Licences checked: all compatible with MIT (psycopg is LGPL as a
 dependency; Grafana is AGPL but used unmodified).
 
-Ideas if picked up again, one PR each: change failure rate from incidents
-(reverts, `incident` label) not just failed deploys; DORA performance bands;
+Ideas if picked up again, one PR each: change failure rate from reverts; DORA performance bands;
 listing real environment names when none match; GraphQL to cut the
 per-deployment and per-PR requests (~1,300 for next.js); incremental runs;
-`--format json`; PyPI for `uvx`; type checking.
+PyPI for `uvx`; type checking.
 
 Next portfolio project (4): a flaky-test detector. Parse test results across
 CI runs, flag flaky tests, and post a summary comment on PRs, optionally with
