@@ -1,10 +1,10 @@
 # Flaky test report
 
-**Runs analysed:** 16 (11 on main, 5 from pull requests) · **Tests tracked:** 34 · **Flaky:** 0 (🔴 0 critical, 🟠 0 high, 🟡 0 medium, ⚪ 0 low) · **Consistently failing:** 0 · **Fixed flakes:** 0
+**Runs analysed:** 18 (12 on main, 6 from pull requests) · **Tests tracked:** 34 · **Flaky:** 0 (🔴 0 critical, 🟠 0 high, 🟡 0 medium, ⚪ 0 low) · **Consistently failing:** 0 · **Fixed flakes:** 0
 
 ## This run
 
-main (merge of #31) · commit `8c710cc` · Count incidents as failures, add JSON output, and fix the Postgres 19 upgrade (#31)
+main (merge of #32) · commit `4f9a6be` · Release 1.1.0 (#32)
 
 All 34 tests passed.
 
@@ -16,26 +16,26 @@ No flaky tests detected: no test has both passed and failed on the same code.
 
 ```mermaid
 xychart-beta
-    title "First-attempt pass rate (%), last 16 runs"
-    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    title "First-attempt pass rate (%), last 18 runs"
+    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     y-axis "Pass rate" 0 --> 100
-    line [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
+    line [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
 ```
 
 ```mermaid
 xychart-beta
-    title "Flaky failures per run, last 16 runs"
-    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    title "Flaky failures per run, last 18 runs"
+    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     y-axis "Flaky failures" 0 --> 1
-    bar [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    bar [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ```
 
 ```mermaid
 xychart-beta
-    title "Line coverage (%), last 16 runs"
-    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    title "Line coverage (%), last 18 runs"
+    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     y-axis "Coverage" 0 --> 100
-    line [89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 93.39, 93.39]
+    line [89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 93.39, 93.39, 93.39, 93.39]
 ```
 
 <details><summary>Run key</summary>
@@ -58,20 +58,14 @@ xychart-beta
 | 14 | `4950890` | main (merge of #26) | 2026-12-20 |
 | 15 | `2b2f7c6` | PR #31 | 2026-12-20 |
 | 16 | `8c710cc` | main (merge of #31) | 2026-12-20 |
+| 17 | `4cf4e06` | PR #32 | 2026-12-20 |
+| 18 | `4f9a6be` | main (merge of #32) | 2026-12-20 |
 
 </details>
 
 ## Coverage
 
-**Total:** 93.39% of 348 statements (+3.57 vs main at `4950890`) · **This change:** 97.0% of 100 changed statements covered
-
-### Untested lines in this change
-
-| File | Uncovered changed lines |
-| --- | --- |
-| `src/dora_metrics/cli.py` | 168-170 |
-
-Changed files no test executed: `grafana/build_dashboard.py`
+**Total:** 93.39% of 348 statements (+0.00 vs main at `8c710cc`)
 
 ## Graph data
 
