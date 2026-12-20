@@ -30,7 +30,7 @@ admission webhook).
   Service-Template (`production`, `policy-webhook`).
 - `grafana/build_dashboard.py` generates `grafana/dashboards/dora.json`. Never
   hand-edit the JSON; CI fails if they differ.
-- `compose.yaml`: Postgres 18.6 + Grafana 13.2.4, dashboard provisioned.
+- `compose.yaml`: Postgres 19 + Grafana 13.4, dashboard provisioned.
 
 ## Commands
 

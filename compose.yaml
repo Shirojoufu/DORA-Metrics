@@ -14,7 +14,8 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      # Postgres 18 images keep data under a versioned subdirectory of this
+      # Postgres 18+ images keep data under a versioned subdirectory of this, so a new
+      # major version starts empty. See "Upgrading Postgres" in README.md.
       - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "dora"]

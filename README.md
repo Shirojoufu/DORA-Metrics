@@ -71,6 +71,23 @@ That prints the report and saves it to the compose database. Open
 with a dropdown per repo and environment. Run the command again at any time. It
 upserts, so overlapping windows don't duplicate anything.
 
+#### Upgrading Postgres
+
+A new major version of the Postgres image starts with an empty database; the old
+data stays in the volume, unused. Re-running `dora` refills the last `--days`
+days. To keep older history, dump it before pulling the new `compose.yaml`:
+
+```
+docker compose exec -T postgres pg_dump -U dora dora > dora.sql
+```
+
+Then start the new version and load it before running `dora`:
+
+```
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -U dora dora < dora.sql
+```
+
 Without Docker it still works: the report prints, plus a note that nothing was
 saved.
 
