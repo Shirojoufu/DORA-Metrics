@@ -73,20 +73,21 @@ upserts, so overlapping windows don't duplicate anything.
 
 #### Upgrading Postgres
 
-A new major version of the Postgres image starts with an empty database; the old
-data stays in the volume, unused. Re-running `dora` refills the last `--days`
-days. To keep older history, dump it before pulling the new `compose.yaml`:
-
-```
-docker compose exec -T postgres pg_dump -U dora dora > dora.sql
-```
-
-Then start the new version and load it before running `dora`:
+Each major version of Postgres gets its own volume, so a new one starts with an
+empty database and running `dora` fills it with the last `--days` days. The old
+volume is left alone. To bring older history across from Postgres 18, do this
+before running `dora` against the new database:
 
 ```
 docker compose up -d --wait postgres
-docker compose exec -T postgres psql -U dora dora < dora.sql
+docker run -d --rm --name dora-old -v dora-metrics_postgres-data:/var/lib/postgresql postgres:18-alpine
+docker exec dora-old pg_isready -U dora   # repeat until it accepts connections
+docker exec dora-old pg_dump -U dora dora | docker compose exec -T postgres psql -U dora dora
+docker stop dora-old
 ```
+
+The volume's prefix is the folder you cloned into, so check `docker volume ls` if
+yours isn't `dora-metrics`.
 
 Without Docker it still works: the report prints, plus a note that nothing was
 saved.

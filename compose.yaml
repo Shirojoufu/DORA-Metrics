@@ -14,9 +14,10 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      # Postgres 18+ images keep data under a versioned subdirectory of this, so a new
-      # major version starts empty. See "Upgrading Postgres" in README.md.
-      - postgres-data:/var/lib/postgresql
+      # Named after the major version, because the image won't start on another
+      # version's data. Rename it with each major bump; see "Upgrading Postgres"
+      # in README.md.
+      - postgres-19-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "dora"]
       interval: 2s
@@ -39,4 +40,4 @@ services:
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
 
 volumes:
-  postgres-data:
+  postgres-19-data:
