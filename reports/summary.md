@@ -1,10 +1,10 @@
 # Flaky test report
 
-**Runs analysed:** 13 (9 on main, 4 from pull requests) · **Tests tracked:** 22 · **Flaky:** 0 (🔴 0 critical, 🟠 0 high, 🟡 0 medium, ⚪ 0 low) · **Consistently failing:** 0 · **Fixed flakes:** 0
+**Runs analysed:** 14 (10 on main, 4 from pull requests) · **Tests tracked:** 22 · **Flaky:** 0 (🔴 0 critical, 🟠 0 high, 🟡 0 medium, ⚪ 0 low) · **Consistently failing:** 0 · **Fixed flakes:** 0
 
 ## This run
 
-main (merge of #28) · commit `d2e1ce3` · Bump astral-sh/setup-uv from 10.3.3 to 10.4.2 (#28)
+main (merge of #26) · commit `4950890` · Bump postgres from 18.7-alpine to 19.0-alpine (#26)
 
 All 22 tests passed.
 
@@ -16,26 +16,26 @@ No flaky tests detected: no test has both passed and failed on the same code.
 
 ```mermaid
 xychart-beta
-    title "First-attempt pass rate (%), last 13 runs"
-    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    title "First-attempt pass rate (%), last 14 runs"
+    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     y-axis "Pass rate" 0 --> 100
-    line [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
+    line [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
 ```
 
 ```mermaid
 xychart-beta
-    title "Flaky failures per run, last 13 runs"
-    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    title "Flaky failures per run, last 14 runs"
+    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     y-axis "Flaky failures" 0 --> 1
-    bar [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    bar [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ```
 
 ```mermaid
 xychart-beta
-    title "Line coverage (%), last 13 runs"
-    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+    title "Line coverage (%), last 14 runs"
+    x-axis "Run" [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     y-axis "Coverage" 0 --> 100
-    line [89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82]
+    line [89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82, 89.82]
 ```
 
 <details><summary>Run key</summary>
@@ -55,12 +55,13 @@ xychart-beta
 | 11 | `49a2d2e` | main (merge of #18) | 2026-11-18 |
 | 12 | `a82ea64` | main (merge of #14) | 2026-11-18 |
 | 13 | `d2e1ce3` | main (merge of #28) | 2026-12-20 |
+| 14 | `4950890` | main (merge of #26) | 2026-12-20 |
 
 </details>
 
 ## Coverage
 
-**Total:** 89.82% of 275 statements (+0.00 vs main at `a82ea64`)
+**Total:** 89.82% of 275 statements (+0.00 vs main at `d2e1ce3`)
 
 ## Graph data
 
