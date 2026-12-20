@@ -25,7 +25,7 @@ admission webhook).
 - `src/dora_metrics/export.py`: the JSON report and shields.io badge. The JSON is
   a public schema: bump `SCHEMA_VERSION` for anything but an added field.
 - `action.yml`: composite GitHub Action; runs the CLI with `--format markdown
-  --no-save` into the job summary. Released as `v1` and `v1.0.1`.
+  --no-save` into the job summary. Released as `v1`, `v1.0.1` and `v1.1.0`.
 - `.github/workflows/dora-report.yml`: weekly run of the action against
   Service-Template (`production`, `policy-webhook`).
 - `grafana/build_dashboard.py` generates `grafana/dashboards/dora.json`. Never
