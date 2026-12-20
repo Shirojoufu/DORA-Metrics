@@ -1,7 +1,7 @@
 """DORA metric calculations.
 
-Pure functions over Deployment and PullRequest records, with no I/O, so the
-definitions can be tested against fixed data. Definitions:
+Pure functions over Deployment, PullRequest and Incident records, with no I/O,
+so the definitions can be tested against fixed data. Definitions:
 
 - Deployment frequency: successful deployments per week.
 - Lead time for changes: from a merged PR's first commit to the first
@@ -9,15 +9,22 @@ definitions can be tested against fixed data. Definitions:
 - Change failure rate: failed deployments / finished deployments.
 - Recovery time: from a failed deployment to the next successful one. A run
   of consecutive failures counts once, from the first failure.
+
+Incidents (issues with a chosen label) are optional. Each one is blamed on the
+last successful deployment that finished before the issue was opened. That
+deployment then counts as failed in the change failure rate (once, however many
+incidents it caused), and each closed incident adds a recovery time, from opened
+to closed. It still counts towards deployment frequency: it did deploy.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import median
 
-from .models import Deployment, PullRequest
+from .models import Deployment, Incident, PullRequest
 
 
 @dataclass(frozen=True)
@@ -35,12 +42,29 @@ class Recovery:
 
 
 @dataclass(frozen=True)
+class CausedIncident:
+    incident: Incident
+    deployment: Deployment
+
+    @property
+    def duration(self) -> timedelta | None:
+        if self.incident.closed_at is None:
+            return None
+        return self.incident.closed_at - self.incident.opened_at
+
+
+@dataclass(frozen=True)
 class Summary:
-    deployments: int
-    failed: int
+    deployments: int  # successful, including any that went on to cause an incident
+    failed: int  # ended in failure or error, or caused an incident
     change_failure_rate: float | None
     median_lead_time: timedelta | None
     median_recovery_time: timedelta | None
+    failed_from_incidents: int = 0  # the part of `failed` that did deploy successfully
+
+    @property
+    def finished(self) -> int:
+        return self.deployments + self.failed - self.failed_from_incidents
 
 
 def _by_finish(deployments: list[Deployment]) -> list[Deployment]:
@@ -75,23 +99,64 @@ def recoveries(deployments: list[Deployment]) -> list[Recovery]:
     return result
 
 
-def change_failure_rate(deployments: list[Deployment]) -> float | None:
+def caused_incidents(
+    deployments: list[Deployment], incidents: Sequence[Incident]
+) -> list[CausedIncident]:
+    """Pair each incident with the successful deployment that was live when it was opened.
+
+    Incidents opened before the first successful deployment have nothing to
+    blame in this period and are left out.
+    """
+    successes = [d for d in _by_finish(deployments) if d.succeeded]
+    result = []
+    for incident in sorted(incidents, key=lambda i: i.opened_at):
+        live = [d for d in successes if d.finished_at <= incident.opened_at]
+        if live:
+            result.append(CausedIncident(incident, live[-1]))
+    return result
+
+
+def change_failure_rate(
+    deployments: list[Deployment], caused: Sequence[CausedIncident] = ()
+) -> float | None:
     if not deployments:
         return None
-    return sum(not d.succeeded for d in deployments) / len(deployments)
+    blamed = {c.deployment.id for c in caused}
+    return sum(not d.succeeded or d.id in blamed for d in deployments) / len(deployments)
 
 
 def _median(durations: list[timedelta]) -> timedelta | None:
     return median(durations) if durations else None
 
 
-def summarise(prs: list[PullRequest], deployments: list[Deployment]) -> Summary:
+def _summary(
+    deployments: list[Deployment],
+    caused: Sequence[CausedIncident],
+    lead: list[timedelta],
+    recovery: list[timedelta],
+) -> Summary:
+    blamed = {c.deployment.id for c in caused}
+    from_incidents = sum(d.id in blamed for d in deployments)
     return Summary(
         deployments=sum(d.succeeded for d in deployments),
-        failed=sum(not d.succeeded for d in deployments),
-        change_failure_rate=change_failure_rate(deployments),
-        median_lead_time=_median([lt.duration for lt in lead_times(prs, deployments)]),
-        median_recovery_time=_median([r.duration for r in recoveries(deployments)]),
+        failed=sum(not d.succeeded for d in deployments) + from_incidents,
+        change_failure_rate=change_failure_rate(deployments, caused),
+        median_lead_time=_median(lead),
+        median_recovery_time=_median(recovery),
+        failed_from_incidents=from_incidents,
+    )
+
+
+def summarise(
+    prs: list[PullRequest], deployments: list[Deployment], incidents: Sequence[Incident] = ()
+) -> Summary:
+    caused = caused_incidents(deployments, incidents)
+    return _summary(
+        deployments,
+        caused,
+        [lt.duration for lt in lead_times(prs, deployments)],
+        [r.duration for r in recoveries(deployments)]
+        + [c.duration for c in caused if c.duration is not None],
     )
 
 
@@ -101,33 +166,30 @@ def week_start(moment: datetime) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def weekly(prs: list[PullRequest], deployments: list[Deployment]) -> dict[date, Summary]:
-    """One Summary per week that had any deployment activity.
+def weekly(
+    prs: list[PullRequest], deployments: list[Deployment], incidents: Sequence[Incident] = ()
+) -> dict[date, Summary]:
+    """One Summary per week that had any deployment activity or closed an incident.
 
     Each metric is attributed to the week its outcome landed: a deployment by
     when it finished, a lead time by its deployment, a recovery by the
-    deployment that fixed it. Lead times and recoveries are worked out across
-    the whole period first, so a change merged one week and shipped the next
-    is still counted.
+    deployment that fixed it or by when its incident was closed. All of them are
+    worked out across the whole period first, so a change merged one week and
+    shipped the next is still counted.
     """
     all_lead_times = lead_times(prs, deployments)
-    all_recoveries = recoveries(deployments)
+    caused = caused_incidents(deployments, incidents)
+    all_recoveries = [(r.recovered_by.finished_at, r.duration) for r in recoveries(deployments)]
+    all_recoveries += [(c.incident.closed_at, c.duration) for c in caused if c.duration is not None]
 
-    weeks = sorted({week_start(d.finished_at) for d in deployments})
-    result = {}
-    for week in weeks:
-        in_week = [d for d in deployments if week_start(d.finished_at) == week]
-        week_lead = [
-            lt.duration for lt in all_lead_times if week_start(lt.deployment.finished_at) == week
-        ]
-        week_rec = [
-            r.duration for r in all_recoveries if week_start(r.recovered_by.finished_at) == week
-        ]
-        result[week] = Summary(
-            deployments=sum(d.succeeded for d in in_week),
-            failed=sum(not d.succeeded for d in in_week),
-            change_failure_rate=change_failure_rate(in_week),
-            median_lead_time=_median(week_lead),
-            median_recovery_time=_median(week_rec),
+    weeks = {week_start(d.finished_at) for d in deployments}
+    weeks |= {week_start(recovered_at) for recovered_at, _ in all_recoveries}
+    return {
+        week: _summary(
+            [d for d in deployments if week_start(d.finished_at) == week],
+            caused,
+            [lt.duration for lt in all_lead_times if week_start(lt.deployment.finished_at) == week],
+            [duration for at, duration in all_recoveries if week_start(at) == week],
         )
-    return result
+        for week in sorted(weeks)
+    }

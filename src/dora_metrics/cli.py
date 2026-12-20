@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 
+from . import export
 from .github import GitHub, RepoNotFound, find_token
 from .metrics import Summary, summarise, weekly
 
@@ -28,16 +31,20 @@ def _rate(r: float | None) -> str:
     return "-" if r is None else f"{r:.0%}"
 
 
+def _failures(s: Summary) -> str:
+    text = f"{s.failed} of {s.finished}"
+    if s.failed_from_incidents:
+        text += f", {s.failed_from_incidents} from incidents"
+    return text
+
+
 def _print_report(repo: str, env: str, days: int, overall: Summary, weeks) -> None:
     per_week = overall.deployments / (days / 7)
     print(f"DORA metrics for {repo} ({env}), last {days} days\n")
     noun = "deploy" if overall.deployments == 1 else "deploys"
     print(f"  Deployment frequency   {overall.deployments} {noun} ({per_week:.1f}/week)")
     print(f"  Lead time for changes  {_duration(overall.median_lead_time)} (median)")
-    print(
-        f"  Change failure rate    {_rate(overall.change_failure_rate)} "
-        f"({overall.failed} of {overall.deployments + overall.failed})"
-    )
+    print(f"  Change failure rate    {_rate(overall.change_failure_rate)} ({_failures(overall)})")
     print(f"  Recovery time          {_duration(overall.median_recovery_time)} (median)")
     if weeks:
         print(
@@ -59,10 +66,7 @@ def _print_markdown(repo: str, env: str, days: int, overall: Summary, weeks) -> 
     print("| Metric | Value |\n|---|---|")
     print(f"| Deployment frequency | {overall.deployments} {noun} ({per_week:.1f}/week) |")
     print(f"| Lead time for changes | {_duration(overall.median_lead_time)} (median) |")
-    print(
-        f"| Change failure rate | {_rate(overall.change_failure_rate)} "
-        f"({overall.failed} of {overall.deployments + overall.failed}) |"
-    )
+    print(f"| Change failure rate | {_rate(overall.change_failure_rate)} ({_failures(overall)}) |")
     print(f"| Recovery time | {_duration(overall.median_recovery_time)} (median) |")
     if weeks:
         print("\n<details><summary>By week</summary>\n")
@@ -75,6 +79,17 @@ def _print_markdown(repo: str, env: str, days: int, overall: Summary, weeks) -> 
             )
         print("\n</details>")
 
+
+def _print_json(repo: str, env: str, days: int, overall: Summary, weeks) -> None:
+    print(json.dumps(export.report(repo, env, days, overall, weeks), indent=2))
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+REPORTS = {"text": _print_report, "markdown": _print_markdown, "json": _print_json}
 
 LOCAL_DATABASE_URL = "postgresql://dora:dora@localhost:5432/dora"  # from compose.yaml
 
@@ -91,6 +106,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--days", type=int, default=90, help="how far back to look (default: 90)")
     parser.add_argument(
+        "--incident-label",
+        metavar="LABEL",
+        help="also count issues with this label as failures of the deployment they followed "
+        "(default: off)",
+    )
+    parser.add_argument(
         "--db",
         help="Postgres URL to save results for Grafana "
         "(default: $DORA_DATABASE_URL, else the compose.yaml database)",
@@ -98,9 +119,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-save", action="store_true", help="only print the report")
     parser.add_argument(
         "--format",
-        choices=["text", "markdown"],
+        choices=list(REPORTS),
         default="text",
         help="report format; markdown suits a GitHub job summary (default: text)",
+    )
+    parser.add_argument(
+        "--output", type=Path, metavar="PATH", help="also write the JSON report to this file"
+    )
+    parser.add_argument(
+        "--badge",
+        type=Path,
+        metavar="PATH",
+        help="also write a shields.io endpoint badge (deploys per week) to this file",
     )
     args = parser.parse_args(argv)
     args.repo = args.repo or args.repo_option
@@ -124,6 +154,9 @@ def main(argv: list[str] | None = None) -> int:
             branch = gh.default_branch(args.repo)
             deployments = gh.deployments(args.repo, args.environment, since)
             prs = gh.merged_pull_requests(args.repo, branch, since)
+            incidents = (
+                gh.incidents(args.repo, args.incident_label, since) if args.incident_label else []
+            )
     except RepoNotFound:
         print(
             f"Repository {args.repo} not found (or it's private and your token can't see it).",
@@ -132,13 +165,20 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except httpx.HTTPStatusError as e:
         print(f"GitHub API error: {e.response.status_code} {e.request.url}", file=sys.stderr)
-        if e.response.status_code in (403, 429):
+        if e.response.status_code == 403 and e.request.url.path.endswith("/issues"):
+            print("--incident-label needs a token that can read issues.", file=sys.stderr)
+        elif e.response.status_code in (403, 429):
             print("You've probably hit the rate limit; set GITHUB_TOKEN.", file=sys.stderr)
         return 1
 
-    weeks = weekly(prs, deployments)
-    report = _print_markdown if args.format == "markdown" else _print_report
-    report(args.repo, args.environment, args.days, summarise(prs, deployments), weeks)
+    weeks = weekly(prs, deployments, incidents)
+    overall = summarise(prs, deployments, incidents)
+    REPORTS[args.format](args.repo, args.environment, args.days, overall, weeks)
+    if args.output:
+        data = export.report(args.repo, args.environment, args.days, overall, weeks)
+        _write_json(args.output, data)
+    if args.badge:
+        _write_json(args.badge, export.badge(args.days, overall))
     if not deployments:
         sys.stdout.flush()  # keep the hint below the report
         print(
@@ -154,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
     from .store import save
 
     try:
-        save(db, args.repo, args.environment, prs, deployments, weeks)
+        save(db, args.repo, args.environment, prs, deployments, weeks, incidents)
     except psycopg.OperationalError as e:
         sys.stdout.flush()
         if db_chosen:
@@ -166,8 +206,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 0
-    # Keep stdout to the report itself when it's Markdown going into a file
-    out = sys.stderr if args.format == "markdown" else sys.stdout
+    # Keep stdout to the report itself when it's going into a file
+    out = sys.stdout if args.format == "text" else sys.stderr
     print(f"\nSaved to {db.split('@')[-1]}", file=out)
     return 0
 

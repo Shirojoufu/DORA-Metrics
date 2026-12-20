@@ -149,8 +149,8 @@ dashboard = {
         stat(
             3,
             "Change failure rate",
-            "Share of finished deployments that failed.",
-            f"""select avg((state <> 'success')::int) as "Change failure rate"
+            "Share of finished deployments that failed or caused an incident.",
+            f"""select avg((state <> 'success' or caused_incident)::int) as "Change failure rate"
                  from deployments where {WHERE} and $__timeFilter(finished_at)""",
             "percentunit",
             12,
@@ -163,17 +163,23 @@ dashboard = {
         stat(
             4,
             "Recovery time",
-            "Median time from a failed deployment to the next successful one.",
+            "Median time from a failed deployment to the next successful one, "
+            "or from an incident being opened to it being closed.",
             f"""select percentile_cont(0.5) within group (order by recovery_hours) * 3600
                  as "Median recovery time"
-                 from recoveries where {WHERE} and $__timeFilter(recovered_at)""",
+                 from (
+                     select repo, environment, recovered_at, recovery_hours from recoveries
+                     union all
+                     select repo, environment, closed_at, recovery_hours from incidents
+                     where closed_at is not null
+                 ) as recovered where {WHERE} and $__timeFilter(recovered_at)""",
             "s",
             18,
         ),
         timeseries(
             5,
             "Deployments per week",
-            f"""select {WEEK} as time, deployments as "Succeeded",
+            f"""select {WEEK} as time, deployments - failed_from_incidents as "Succeeded",
                        failed as "Failed" {weekly}""",
             "none",
             0,

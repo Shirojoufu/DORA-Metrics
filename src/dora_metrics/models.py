@@ -1,4 +1,4 @@
-"""The two kinds of event the DORA metrics are calculated from."""
+"""The events the DORA metrics are calculated from."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,3 +28,12 @@ class PullRequest:
     merged_at: datetime
     # Earliest commit in the PR: where the "commit to production" clock starts.
     first_commit_at: datetime
+
+
+@dataclass(frozen=True)
+class Incident:
+    """An issue carrying the repo's incident label."""
+
+    number: int
+    opened_at: datetime
+    closed_at: datetime | None  # None while it is still open

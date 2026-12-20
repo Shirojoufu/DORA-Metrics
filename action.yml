@@ -15,11 +15,38 @@ inputs:
   days:
     description: How far back to look
     default: "90"
+  incident-label:
+    description: >-
+      Count issues with this label as failures of the deployment they followed,
+      in change failure rate and recovery time. Off by default. The token also
+      needs issues read permission.
+    default: ""
+  output:
+    description: Also write the report as JSON to this path, e.g. to publish or upload it.
+    default: ""
+  badge:
+    description: Also write a shields.io endpoint badge (deploys per week) to this path.
+    default: ""
   token:
     description: >-
       Token for the GitHub API. The default job token works for the current
       repo with deployments, pull-requests and contents read permissions.
     default: ${{ github.token }}
+
+# Empty when there was nothing to measure
+outputs:
+  deployments-per-week:
+    description: Successful deployments per week
+    value: ${{ steps.report.outputs.deployments-per-week }}
+  lead-time-hours:
+    description: Median lead time for changes, in hours
+    value: ${{ steps.report.outputs.lead-time-hours }}
+  change-failure-rate:
+    description: Change failure rate, from 0 to 1
+    value: ${{ steps.report.outputs.change-failure-rate }}
+  recovery-time-hours:
+    description: Median recovery time, in hours
+    value: ${{ steps.report.outputs.recovery-time-hours }}
 
 runs:
   using: composite
@@ -28,6 +55,7 @@ runs:
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     - name: Report DORA metrics
+      id: report
       shell: bash
       # Inputs go through env, never straight into the script
       env:
@@ -35,7 +63,20 @@ runs:
         REPO: ${{ inputs.repo }}
         ENVIRONMENT: ${{ inputs.environment }}
         DAYS: ${{ inputs.days }}
+        INCIDENT_LABEL: ${{ inputs.incident-label }}
+        OUTPUT: ${{ inputs.output }}
+        BADGE: ${{ inputs.badge }}
       run: |
+        json="${OUTPUT:-$RUNNER_TEMP/dora-metrics.json}"
+        args=(--output "$json")
+        if [ -n "$BADGE" ]; then args+=(--badge "$BADGE"); fi
         uv run --project "$GITHUB_ACTION_PATH" --locked --no-dev \
           dora "$REPO" --environment "$ENVIRONMENT" --days "$DAYS" \
-          --format markdown --no-save | tee -a "$GITHUB_STEP_SUMMARY"
+          --incident-label "$INCIDENT_LABEL" \
+          --format markdown --no-save "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+        jq -r '
+          "deployments-per-week=\(.deployments_per_week)",
+          "lead-time-hours=\(.median_lead_time_hours // "")",
+          "change-failure-rate=\(.change_failure_rate // "")",
+          "recovery-time-hours=\(.median_recovery_time_hours // "")"
+        ' "$json" >> "$GITHUB_OUTPUT"

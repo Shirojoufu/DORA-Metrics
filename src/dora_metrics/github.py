@@ -1,4 +1,4 @@
-"""Read deployments and merged pull requests from the GitHub REST API."""
+"""Read deployments, merged pull requests and incident issues from the GitHub REST API."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from datetime import datetime
 
 import httpx
 
-from .models import Deployment, PullRequest
+from .models import Deployment, Incident, PullRequest
 
 # A deployment's statuses are newest first. Successful deployments are later
 # marked "inactive" when a newer one succeeds, so the outcome is the newest
@@ -127,6 +127,21 @@ class GitHub:
                 )
             )
         return result
+
+    def incidents(self, repo: str, label: str, since: datetime) -> list[Incident]:
+        """Issues labelled `label`, opened on or after `since`."""
+        # `since` filters on last update, which is never before an issue was opened
+        params = {"labels": label, "state": "all", "since": since.strftime("%Y-%m-%dT%H:%M:%SZ")}
+        return [
+            Incident(
+                number=item["number"],
+                opened_at=_parse(item["created_at"]),
+                closed_at=_parse(item["closed_at"]) if item["closed_at"] else None,
+            )
+            for item in self._pages(f"/repos/{repo}/issues", params)
+            # GitHub lists pull requests as issues too
+            if "pull_request" not in item and _parse(item["created_at"]) >= since
+        ]
 
     def _first_commit_at(self, repo: str, number: int) -> datetime:
         commits = self._pages(f"/repos/{repo}/pulls/{number}/commits", {})
