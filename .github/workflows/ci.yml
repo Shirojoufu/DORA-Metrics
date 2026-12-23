@@ -108,7 +108,7 @@ jobs:
           name: test-results-${{ github.run_attempt }}
           path: .flaky
 
-      - uses: Shirojoufu/Flaky-Tests@ec75748fc1a393599e37fe60872e412d57e89ae8 # v0.1.0
+      - uses: Shirojoufu/Flaky-Tests@c73969ab3e7ed98b315f6dafd63768e683f7898c # v0.2.0
         with:
           junit: .flaky/junit.xml
           retry-junit: .flaky/junit-retry-*.xml
