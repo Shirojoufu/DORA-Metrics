@@ -25,7 +25,7 @@ services:
       start_period: 120s # creating a new database can be slow on a busy disk
 
   grafana:
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     depends_on:
       postgres:
         condition: service_healthy
